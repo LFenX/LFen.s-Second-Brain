@@ -37,6 +37,9 @@ const dataSourceService = registerServer<keyof typeof methods>(
 export const deleteDataSource = (id: string) =>
   request.delete(api.dataSourceDel(id));
 
+export const importWikiSpace = (id: string, kbId: string) =>
+  request.post(api.importWikiSpace(id), { data: { kb_id: kbId } });
+
 export const dataSourceRebuild = (id: string, data: { kb_id: string }) => {
   return request.post(api.dataSourceRebuild(id), { data });
 };

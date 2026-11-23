@@ -918,10 +918,16 @@ func (s *ChunkService) List(ctx context.Context, req *service.ListChunksRequest)
 		searchReq.Filter["available_int"] = *req.AvailableInt
 	}
 
-	// Execute search through unified engine interface
-	searchResp, err := s.docEngine.Search(ctx, searchReq)
+	sourceOnly, err := service.NewMetadataService().DocumentSourceOnly(ctx, doc)
 	if err != nil {
-		return nil, fmt.Errorf("search failed: %w", err)
+		return nil, err
+	}
+	searchResp := &types.SearchResult{}
+	if !sourceOnly || doc.ChunkNum > 0 {
+		searchResp, err = s.docEngine.Search(ctx, searchReq)
+		if err != nil {
+			return nil, fmt.Errorf("search failed: %w", err)
+		}
 	}
 
 	chunks := make([]map[string]interface{}, 0, len(searchResp.Chunks))
@@ -1028,6 +1034,7 @@ func (s *ChunkService) List(ctx context.Context, req *service.ListChunksRequest)
 		"pipeline_id":      doc.PipelineID,
 		"parser_config":    doc.ParserConfig,
 		"source_type":      doc.SourceType,
+		"source_only":      sourceOnly,
 		"type":             doc.Type,
 		"created_by":       doc.CreatedBy,
 		"name":             doc.Name,

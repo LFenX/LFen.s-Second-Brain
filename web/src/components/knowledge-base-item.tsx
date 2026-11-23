@@ -46,6 +46,7 @@ function DatasetLabel({ text }: { text: string }) {
 export function useDisableDifferenceEmbeddingDataset(
   name: string,
   canvasID?: string,
+  keywordOnly = false,
 ) {
   const form = useFormContext();
   const datasetId = useWatch({ name, control: form.control });
@@ -117,15 +118,16 @@ export function useDisableDifferenceEmbeddingDataset(
         ),
         value: item.id,
         disabled:
-          item.chunk_count === 0 ||
           item.chunk_method === DocumentParserType.Tag ||
-          (selectedEmbedBaseName !== '' &&
-            getEmbeddingBaseName(
-              item.embedding_model_name || item.embedding_model,
-            ) !== selectedEmbedBaseName),
+          (!keywordOnly &&
+            (item.chunk_count === 0 ||
+              (selectedEmbedBaseName !== '' &&
+                getEmbeddingBaseName(
+                  item.embedding_model_name || item.embedding_model,
+                ) !== selectedEmbedBaseName))),
       };
     });
-  }, [datasetList, selectedEmbedBaseName]);
+  }, [datasetList, selectedEmbedBaseName, keywordOnly]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchString(value);
@@ -146,12 +148,14 @@ export function KnowledgeBaseFormField({
   name = 'dataset_ids',
   label,
   required = false,
+  keywordOnly = false,
   canvasID,
 }: {
   showVariable?: boolean;
   name?: string;
   label?: ReactNode;
   required?: boolean;
+  keywordOnly?: boolean;
   canvasID?: string;
 }) {
   const { t } = useTranslation();
@@ -163,7 +167,7 @@ export function KnowledgeBaseFormField({
     searchString,
     handleScroll,
     hasNextPage,
-  } = useDisableDifferenceEmbeddingDataset(name, canvasID);
+  } = useDisableDifferenceEmbeddingDataset(name, canvasID, keywordOnly);
 
   const nextOptions = buildQueryVariableOptionsByShowVariable(showVariable)();
 

@@ -175,12 +175,13 @@ export async function setDefaultModel(params: ISetDefaultModelRequestBody) {
 export type BohemiaCompletionRequest = {
   chatId: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
-  situation: string;
+  situation?: string;
+  retrievalMode: 'keyword' | 'guide';
 };
 
 /** Streams one answer from 波西米亚's chat without storing a session. */
 export function requestBohemiaCompletion(
-  { chatId, messages, situation }: BohemiaCompletionRequest,
+  { chatId, messages, situation, retrievalMode }: BohemiaCompletionRequest,
   signal: AbortSignal,
 ) {
   return fetch(api.completionUrl, {
@@ -195,6 +196,7 @@ export function requestBohemiaCompletion(
       store_history_messages: false,
       stream: true,
       situation,
+      retrieval_mode: retrievalMode,
     }),
     signal,
   });

@@ -19,13 +19,16 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/entity"
 )
 
 // KBDocIDsMap maps a KB ID to its document IDs.
@@ -83,6 +86,39 @@ func (s *MetadataService) EnsureMetadataStore(ctx context.Context, tenantID stri
 		return fmt.Errorf("failed to create metadata store: %w", err)
 	}
 	return nil
+}
+
+var ErrSourceOnlyDocument = errors.New("document is stored as an original and does not require parsing")
+
+// IsSourceOnlyDocument identifies structured exports from Feishu Wiki.
+func IsSourceOnlyDocument(sourceType, suffix string, metadata map[string]any) bool {
+	if !strings.HasPrefix(sourceType, "feishu_wiki/") || !strings.EqualFold(strings.TrimPrefix(suffix, "."), "json") {
+		return false
+	}
+	// A native table and a JSON attachment share the same suffix. Only open
+	// the attachment once its connector metadata identifies it as a file.
+	switch kind := metadata["wiki_object_type"].(type) {
+	case string:
+		return kind != "file"
+	case []any:
+		return len(kind) != 1 || kind[0] != "file"
+	case []string:
+		return len(kind) != 1 || kind[0] != "file"
+	default:
+		return true
+	}
+}
+
+// DocumentSourceOnly resolves the connector's object type without reading the file.
+func (s *MetadataService) DocumentSourceOnly(ctx context.Context, doc *entity.Document) (bool, error) {
+	if !IsSourceOnlyDocument(doc.SourceType, doc.Suffix, nil) {
+		return false, nil
+	}
+	fields, err := s.MetadataForDocIDs(ctx, []string{doc.KbID}, []string{doc.ID})
+	if err != nil {
+		return false, err
+	}
+	return IsSourceOnlyDocument(doc.SourceType, doc.Suffix, fields[doc.ID]), nil
 }
 
 // GetTenantIDByKBID retrieves tenant ID from knowledge base ID

@@ -44,7 +44,6 @@ export type BohemiaReady = {
   kind: 'ready';
   chatId: string;
   guideDatasetId: string;
-  guideEmbedding: string;
   datasetIds: string[];
 };
 export type BohemiaNeedsModels = {
@@ -197,7 +196,9 @@ async function waitForGuide(datasetId: string, report: (note: string) => void) {
   }
 }
 
-const promptConfig = (manifest: GuideManifest) => ({
+const promptConfig = (manifest: GuideManifest, guideDatasetId: string) => ({
+  retrieval_mode: 'guide' as const,
+  guide_dataset_id: guideDatasetId,
   system: BohemiaSystemPrompt,
   parameters: BohemiaPromptParameters,
   prologue: '',
@@ -293,12 +294,14 @@ async function runPrepare(
       name: BohemiaChatName,
       description: '平台使用助手：回答这个平台怎么用，也能帮你做几件设置。',
       dataset_ids: [dataset.id],
-      prompt_config: promptConfig(manifest),
+      prompt_config: promptConfig(manifest, dataset.id),
     });
   } else {
     const ids = current.dataset_ids ?? [];
     const patch: Record<string, unknown> = {};
     if (
+      current.prompt_config?.retrieval_mode !== 'guide' ||
+      current.prompt_config?.guide_dataset_id !== dataset.id ||
       current.prompt_config?.system !== BohemiaSystemPrompt ||
       !sameManifest(
         (current.prompt_config as { bohemia_guide?: GuideManifest })
@@ -306,7 +309,7 @@ async function runPrepare(
         manifest,
       )
     ) {
-      patch.prompt_config = promptConfig(manifest);
+      patch.prompt_config = promptConfig(manifest, dataset.id);
     }
     if (!ids.includes(dataset.id)) patch.dataset_ids = [dataset.id, ...ids];
     ready = Object.keys(patch).length
@@ -317,7 +320,6 @@ async function runPrepare(
     kind: 'ready',
     chatId: ready.id,
     guideDatasetId: dataset.id,
-    guideEmbedding: dataset.embedding_model,
     datasetIds: ready.dataset_ids ?? [dataset.id],
   };
 }

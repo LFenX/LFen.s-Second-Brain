@@ -21,7 +21,6 @@ const Embedding = 'qwen3.7-text-embedding@models@Tongyi-Qianwen';
 const Context = {
   chatId: 'chat1',
   guideDatasetId: 'guide',
-  guideEmbedding: Embedding,
   connected: ['guide', 'kb1'],
 };
 const datasetPath = (id: string) => `/dataset/${id}`;
@@ -64,7 +63,7 @@ describe('runAction', () => {
         Context,
         datasetPath,
       ),
-    ).rejects.toThrow('「空库」不能连接：还没有解析出分块。');
+    ).rejects.toThrow('「空库」不能连接：知识库中没有文件。');
     expect(mocked.patchChat).not.toHaveBeenCalled();
   });
 

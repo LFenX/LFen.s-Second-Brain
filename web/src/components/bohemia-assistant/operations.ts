@@ -33,7 +33,6 @@ import {
 export type ActionContext = {
   chatId: string;
   guideDatasetId: string;
-  guideEmbedding: string;
   connected: string[];
 };
 
@@ -141,12 +140,8 @@ async function connectDatasets(
     const dataset = datasets.find((item) => item.id === id);
     if (!dataset)
       throw new BohemiaRequestError(`找不到知识库 ${id}，可能已被删除。`);
-    const state = datasetEligibility(
-      dataset,
-      context.connected,
-      context.guideEmbedding,
-    );
-    if (state === 'empty' || state === 'embedding') {
+    const state = datasetEligibility(dataset, context.connected);
+    if (state === 'empty') {
       throw new BohemiaRequestError(
         `「${dataset.name}」${EligibilityWords[state]}。`,
       );

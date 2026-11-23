@@ -19,32 +19,20 @@ export const PickerModelTypes: Record<SettableModelType, string[]> = {
 const MaxListedDatasets = 30;
 const MaxListedModels = 20;
 
-/** Two embedding ids name the same model when their base names agree. */
-export const sameEmbedding = (left: string, right: string) =>
-  !!left &&
-  !!right &&
-  left.split('@')[0].trim().toLowerCase() ===
-    right.split('@')[0].trim().toLowerCase();
-
-export type DatasetEligibility = 'connected' | 'ok' | 'empty' | 'embedding';
+export type DatasetEligibility = 'connected' | 'ok' | 'empty';
 
 export function datasetEligibility(
   dataset: IDataset,
   connected: string[],
-  guideEmbedding: string,
 ): DatasetEligibility {
   if (connected.includes(dataset.id)) return 'connected';
-  if (!dataset.chunk_count) return 'empty';
-  if (guideEmbedding && !sameEmbedding(dataset.embedding_model, guideEmbedding))
-    return 'embedding';
-  return 'ok';
+  return dataset.document_count || dataset.chunk_count ? 'ok' : 'empty';
 }
 
 export const EligibilityWords: Record<DatasetEligibility, string> = {
   connected: '已连接',
-  ok: '可以连接',
-  empty: '不能连接：还没有解析出分块',
-  embedding: '不能连接：Embedding 模型和使用说明不同',
+  ok: '可连接 · 本地关键词检索',
+  empty: '不能连接：知识库中没有文件',
 };
 
 export type ModelChoice = { value: string; name: string };
@@ -93,7 +81,6 @@ export type SituationInput = {
   page: string;
   datasets: IDataset[];
   guideDatasetId: string;
-  guideEmbedding: string;
   connected: string[];
   defaults: IDefaultModel[];
   models: IAddedModel[];
@@ -107,7 +94,6 @@ export function buildSituation({
   page,
   datasets,
   guideDatasetId,
-  guideEmbedding,
   connected,
   defaults,
   models,
@@ -129,10 +115,7 @@ export function buildSituation({
   if (own.length) {
     lines.push('- 对方的知识库（名称｜ID｜文件数｜页面路径｜状态）：');
     own.slice(0, MaxListedDatasets).forEach((dataset) => {
-      const state =
-        EligibilityWords[
-          datasetEligibility(dataset, connected, guideEmbedding)
-        ];
+      const state = EligibilityWords[datasetEligibility(dataset, connected)];
       lines.push(
         `  ${dataset.name}｜${dataset.id}｜${dataset.document_count ?? 0} 个文件｜${datasetPath(dataset.id)}｜${state}`,
       );

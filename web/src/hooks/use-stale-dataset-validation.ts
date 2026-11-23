@@ -36,19 +36,26 @@ export function useStaleDatasetFormSchema<T extends z.ZodTypeAny>(
   {
     fieldName = 'dataset_ids',
     canvasID,
-  }: { fieldName?: string; canvasID?: string } = {},
+    allowKeywordMode = false,
+  }: { fieldName?: string; canvasID?: string; allowKeywordMode?: boolean } = {},
 ) {
   const { t } = useTranslation();
-  const { staleDatasetIds, settled: datasetsFetched } = useStaleDatasetIds(
-    persistedDatasetIds,
-    canvasID,
-  );
+  const {
+    staleDatasetIds,
+    missingDatasetIds,
+    settled: datasetsFetched,
+  } = useStaleDatasetIds(persistedDatasetIds, canvasID);
 
   const formSchema = useMemo(() => {
     const path = fieldName.split('.');
     return schema.superRefine((data: any, ctx) => {
       const ids = get(data, path) as string[] | undefined;
-      if (ids?.some((id) => staleDatasetIds.has(id))) {
+      const unavailable =
+        allowKeywordMode &&
+        ['keyword', 'guide'].includes(data.prompt_config?.retrieval_mode)
+          ? missingDatasetIds
+          : staleDatasetIds;
+      if (ids?.some((id) => unavailable.has(id))) {
         ctx.addIssue({
           path,
           message: t('chat.datasetUnavailable'),
@@ -56,7 +63,14 @@ export function useStaleDatasetFormSchema<T extends z.ZodTypeAny>(
         });
       }
     });
-  }, [schema, staleDatasetIds, fieldName, t]);
+  }, [
+    schema,
+    staleDatasetIds,
+    missingDatasetIds,
+    allowKeywordMode,
+    fieldName,
+    t,
+  ]);
 
   return { formSchema, datasetsFetched };
 }

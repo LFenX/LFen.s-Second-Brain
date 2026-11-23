@@ -254,7 +254,15 @@ func (s *DocumentService) GetDocumentPreview(ctx context.Context, docID string) 
 		return nil, ErrPreviewDocumentNotFound
 	}
 
-	bucket, name, err := s.GetDocumentStorageAddress(ctx, doc)
+	sourceOnly, err := s.metadataSvc.DocumentSourceOnly(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	if sourceOnly {
+		return nil, service.ErrSourceOnlyDocument
+	}
+
+	bucket, name, err := dao.GetDocumentStorageAddress(ctx, dao.DB, doc)
 	if err != nil {
 		return nil, fmt.Errorf("resolve storage address for document %s: %w", docID, err)
 	}

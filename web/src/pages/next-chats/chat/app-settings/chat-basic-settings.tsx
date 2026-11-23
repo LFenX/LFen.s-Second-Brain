@@ -10,6 +10,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useTranslate } from '@/hooks/common-hooks';
 import { prefixName } from '@/utils/form';
@@ -38,6 +39,9 @@ export default function ChatBasicSetting({
     name: prefixName(prefix, 'prompt_config.prologue'),
   });
 
+  const modeField = prefixName(prefix, 'prompt_config.retrieval_mode');
+  const retrievalMode = useWatch({ control: form.control, name: modeField });
+  const keywordOnly = retrievalMode === 'keyword';
   const llmSettingPrefix = prefixName(prefix, 'llm_setting');
 
   return (
@@ -76,7 +80,27 @@ export default function ChatBasicSetting({
           </FormItem>
         )}
       />
+      <FormField
+        control={form.control}
+        name={modeField}
+        render={({ field }) => (
+          <FormItem className="flex items-center gap-3">
+            <FormLabel tooltip={t('keywordSearchHint')}>
+              {t('keywordSearchOnly')}
+            </FormLabel>
+            <FormControl>
+              <Switch
+                checked={keywordOnly}
+                onCheckedChange={(enabled) =>
+                  field.onChange(enabled ? 'keyword' : 'hybrid')
+                }
+              />
+            </FormControl>
+          </FormItem>
+        )}
+      />
       <KnowledgeBaseFormField
+        keywordOnly={keywordOnly || retrievalMode === 'guide'}
         name={prefixName(prefix, 'dataset_ids')}
       ></KnowledgeBaseFormField>
     </div>

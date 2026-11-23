@@ -33,6 +33,8 @@ export interface IAgenticRagSettings {
 }
 
 export interface PromptConfig {
+  retrieval_mode?: 'keyword' | 'hybrid' | 'guide';
+  guide_dataset_id?: string;
   empty_response: string;
   parameters: Parameter[];
   prologue: string;

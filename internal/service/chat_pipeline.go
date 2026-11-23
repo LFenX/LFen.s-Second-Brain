@@ -60,6 +60,7 @@ type ChatPipelineService struct {
 	ModelFactory *ModelFactory
 	MetadataSvc  *MetadataService
 	kbDAO        *dao.KnowledgebaseDAO
+	tableSchemas tableSchemaCache
 }
 
 // NewChatPipelineService creates a new ChatPipelineService with all required dependencies.
@@ -244,7 +245,16 @@ func (s *ChatPipelineService) AsyncChat(
 	if role, _ := lastMsg["role"].(string); role != "user" {
 		return nil, fmt.Errorf("the last content of this conversation is not from user")
 	}
-	if err := validateChatDatasetAccess(ctx, chat.KBIDs); err != nil {
+	if chat.PromptConfig["retrieval_mode"] == "guide" {
+		scoped := *chat
+		ids, err := guideTurnDatasets(chat, usesKeywordRetrieval(chat, kwargs))
+		if err != nil {
+			return nil, err
+		}
+		scoped.KBIDs = ids
+		chat = &scoped
+	}
+	if err := validateChatDatasetAccess(ctx, chat.KBIDs, usesKeywordRetrieval(chat, kwargs)); err != nil {
 		return nil, err
 	}
 
@@ -258,8 +268,19 @@ func (s *ChatPipelineService) AsyncChat(
 			knowledgeDatasetIDs = append(knowledgeDatasetIDs, id)
 		}
 	}
+	if usesKeywordRetrieval(chat, kwargs) {
+		return s.keywordChat(ctx, chat, knowledgeDatasetIDs, messages, stream, kwargs)
+	}
 	if err := permission.CheckDatasetModelUse(ctx, dao.DB, knowledgeDatasetIDs, "generation"); err != nil {
 		return nil, err
+	}
+	for _, message := range messages {
+		if message["role"] == "assistant" {
+			content, _ := message["content"].(string)
+			if strings.HasPrefix(content, keywordAnswerPrefix) || strings.Contains(content, "\n\n本地来源：") {
+				return nil, fmt.Errorf("此会话含本地关键词检索结果。切换为混合检索后，请新建会话。")
+			}
+		}
 	}
 	useWebSearch := s.shouldUseWebSearch(chat, kwargs["internet"])
 	if useWebSearch {

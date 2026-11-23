@@ -10,6 +10,7 @@ import {
   BohemiaRequestError,
   listAddedModels,
   listDefaultModels,
+  listMyChats,
   listMyDatasets,
   requestBohemiaCompletion,
 } from '@/services/bohemia-assistant-service';
@@ -24,11 +25,18 @@ import { answerForHistory } from './actions';
 import { BohemiaReady, prepareBohemia } from './bootstrap';
 import {
   BohemiaStorageKeys,
+  BohemiaChatName,
   HistoryTurns,
   KeptTurns,
   SettableModelType,
 } from './constants';
 import { NamedPages, datasetPagePath } from './pages';
+import {
+  bohemiaQuery,
+  BohemiaMode,
+  connectionReply,
+  mentionsConnection,
+} from './retrieval';
 import { buildSituation } from './situation';
 
 export type ActionRun = {
@@ -41,6 +49,8 @@ export type Turn = {
   id: string;
   question: string;
   answer: string;
+  mode?: BohemiaMode;
+  localStatus?: boolean;
   reference?: IReference;
   error?: string;
   at: number;
@@ -194,7 +204,6 @@ export const useBohemiaStore = create<BohemiaState>((set, get) => {
             state: 'ready',
             chatId: result.chatId,
             guideDatasetId: result.guideDatasetId,
-            guideEmbedding: result.guideEmbedding,
             datasetIds: result.datasetIds,
           },
         });
@@ -216,11 +225,28 @@ export const useBohemiaStore = create<BohemiaState>((set, get) => {
       const setup = get().setup;
       if (setup.state !== 'ready') return;
 
-      const earlier = get()
+      const previous = get()
         .turns.filter((turn) => turn.answer && !turn.error)
+        .at(-1);
+      const { mode, question: query } = bohemiaQuery(
+        question,
+        setup.datasetIds.some((id) => id !== setup.guideDatasetId),
+        previous?.mode,
+      );
+      const earlier = get()
+        .turns.filter(
+          (turn) =>
+            turn.answer &&
+            !turn.error &&
+            !turn.localStatus &&
+            turn.mode === mode,
+        )
         .slice(-HistoryTurns)
         .flatMap((turn) => [
-          { role: 'user' as const, content: turn.question },
+          {
+            role: 'user' as const,
+            content: bohemiaQuery(turn.question, true, mode).question,
+          },
           {
             role: 'assistant' as const,
             content: answerForHistory(turn.answer),
@@ -228,6 +254,7 @@ export const useBohemiaStore = create<BohemiaState>((set, get) => {
         ]);
       const turn: Turn = {
         id: uuid(),
+        mode,
         question,
         answer: '',
         at: Date.now(),
@@ -251,27 +278,47 @@ export const useBohemiaStore = create<BohemiaState>((set, get) => {
         lastFlush = Date.now();
       };
       try {
-        const [datasets, defaults, models] = await Promise.all([
-          listMyDatasets(),
-          listDefaultModels(),
-          listAddedModels(),
-        ]);
-        set({ datasets, models });
-        const situation = buildSituation({
-          page,
-          datasets,
-          guideDatasetId: setup.guideDatasetId,
-          guideEmbedding: setup.guideEmbedding,
-          connected: setup.datasetIds,
-          defaults,
-          models,
-          pages: NamedPages,
-          datasetPath: datasetPagePath,
-        });
+        if (mentionsConnection(query)) {
+          const [datasets, chats] = await Promise.all([
+            listMyDatasets(),
+            listMyChats(BohemiaChatName),
+          ]);
+          const current = chats.find((c) => c.id === setup.chatId);
+          if (!current)
+            throw new BohemiaRequestError('没有找到当前助手，请重新打开面板');
+          const ids = current.dataset_ids ?? [];
+          get().setConnected(ids);
+          set({ datasets });
+          const status = connectionReply(query, datasets, ids);
+          if (status) {
+            patchTurn(turn.id, () => ({ answer: status, localStatus: true }));
+            return;
+          }
+        }
+        let situation: string | undefined;
+        if (mode === 'guide') {
+          const [datasets, defaults, models] = await Promise.all([
+            listMyDatasets(),
+            listDefaultModels(),
+            listAddedModels(),
+          ]);
+          set({ datasets, models });
+          situation = buildSituation({
+            page,
+            datasets,
+            guideDatasetId: setup.guideDatasetId,
+            connected: setup.datasetIds,
+            defaults,
+            models,
+            pages: NamedPages,
+            datasetPath: datasetPagePath,
+          });
+        }
         const response = await requestBohemiaCompletion(
           {
             chatId: setup.chatId,
-            messages: [...earlier, { role: 'user', content: question }],
+            retrievalMode: mode,
+            messages: [...earlier, { role: 'user', content: query }],
             situation,
           },
           own.signal,

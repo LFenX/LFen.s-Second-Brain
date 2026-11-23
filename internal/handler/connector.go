@@ -40,6 +40,7 @@ type connectorServiceIface interface {
 	ListLog(ctx context.Context, connectorID string, page, pageSize int) ([]*entity.ConnectorSyncLog, int64, common.ErrorCode, error)
 	ListLogs(ctx context.Context, datasetID string, page, pageSize int) ([]*entity.ConnectorSyncLog, int64, common.ErrorCode, error)
 	DeleteConnector(ctx context.Context, connectorID string) (bool, common.ErrorCode, error)
+	ImportWikiSpace(ctx context.Context, connectorID, kbID string) (string, common.ErrorCode, error)
 	RebuildConnector(ctx context.Context, connectorID, kbID string) (bool, common.ErrorCode, error)
 	ResumeFailedSync(ctx context.Context, connectorID string, req *service.ResumeFailedSyncRequest) (bool, common.ErrorCode, error)
 	TestConnector(ctx context.Context, connectorID string, config entity.JSONMap) error
@@ -543,4 +544,20 @@ func (h *ConnectorHandler) PollBoxWebOAuthResult(c *gin.Context) {
 		return
 	}
 	common.RespondSuccess(c, resp, "success")
+}
+
+func (h *ConnectorHandler) ImportWikiSpace(c *gin.Context) {
+	var req struct {
+		KbID string `json:"kb_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.RespondError(c, common.CodeArgumentError, "kb_id is required")
+		return
+	}
+	task, code, err := h.connectorService.ImportWikiSpace(c.Request.Context(), c.Param("connector_id"), req.KbID)
+	if err != nil {
+		common.RespondError(c, code, err.Error())
+		return
+	}
+	common.RespondSuccess(c, gin.H{"task_id": task}, "success")
 }

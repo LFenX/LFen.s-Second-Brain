@@ -1610,3 +1610,19 @@ func exchangeBoxAuthorizationCode(clientID string, clientSecret string, redirect
 	}
 	return &token, nil
 }
+
+func (s *ConnectorService) ImportWikiSpace(ctx context.Context, connectorID, kbID string) (string, common.ErrorCode, error) {
+	checker := permission.NewDatabaseChecker(dao.DB)
+	for _, ref := range []permission.ResourceRef{{Kind: permission.ResourceKindConnector, ID: connectorID}, {Kind: permission.ResourceKindDataset, ID: kbID}} {
+		if err := checker.CheckResource(ctx, ref, permission.OperationRun); err != nil {
+			code, deny := permissionresponse.NormalizeHidden(err)
+			return "", code, deny
+		}
+	}
+	task, err := s.connectorDAO.ImportWikiSpace(ctx, dao.DB, permission.UserIDFromContext(ctx), connectorID, kbID)
+	if err != nil {
+		return "", common.CodeDataError, err
+	}
+	publishSyncerTasks([]string{task})
+	return task, common.CodeSuccess, nil
+}

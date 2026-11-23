@@ -711,3 +711,7 @@ func TestConnectorHandlerListSyncLogs(t *testing.T) {
 		})
 	}
 }
+
+func (s fakeConnectorService) ImportWikiSpace(context.Context, string, string) (string, common.ErrorCode, error) {
+	return "", common.CodeSuccess, nil
+}

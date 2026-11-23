@@ -243,7 +243,8 @@ func (s *ChatService) Create(ctx context.Context, req map[string]interface{}) (m
 		datasetIDsValue, hasDatasetIDs = req["kb_ids"]
 	}
 	if hasDatasetIDs {
-		kbIDs, err := s.validateCreateDatasetIDs(ctx, datasetIDsValue)
+		prompt, _ := mapFromValue(req["prompt_config"])
+		kbIDs, err := s.validateCreateDatasetIDs(ctx, datasetIDsValue, supportsUnparsedDatasets(prompt["retrieval_mode"]))
 		if err != nil {
 			return nil, common.CodeDataError, err
 		}
@@ -397,7 +398,7 @@ func validateCreateChatName(value interface{}) (string, error) {
 	return name, nil
 }
 
-func (s *ChatService) validateCreateDatasetIDs(ctx context.Context, value interface{}) ([]string, error) {
+func (s *ChatService) validateCreateDatasetIDs(ctx context.Context, value interface{}, keyword bool) ([]string, error) {
 	if value == nil {
 		return []string{}, nil
 	}
@@ -417,13 +418,16 @@ func (s *ChatService) validateCreateDatasetIDs(ctx context.Context, value interf
 	}
 
 	for _, datasetID := range normalizedIDs {
-		if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}, permission.OperationUse); err != nil {
+		if err := checkChatDataset(ctx, datasetID, keyword); err != nil {
 			_, permissionErr := permissionresponse.Normalize(err)
 			return nil, permissionErr
 		}
 		kb, err := s.kbDAO.GetByID(ctx, dao.DB, datasetID)
 		if err != nil {
 			return nil, fmt.Errorf("you don't own the dataset %s", datasetID)
+		}
+		if keyword {
+			continue
 		}
 		if kb.ChunkNum == 0 {
 			return nil, fmt.Errorf("the dataset %s doesn't own parsed file", datasetID)
@@ -437,13 +441,13 @@ func (s *ChatService) validateCreateDatasetIDs(ctx context.Context, value interf
 	return normalizedIDs, nil
 }
 
-func validateChatDatasetAccess(ctx context.Context, kbIDs entity.JSONSlice) error {
+func validateChatDatasetAccess(ctx context.Context, kbIDs entity.JSONSlice, keyword bool) error {
 	for _, rawID := range kbIDs {
 		datasetID, ok := rawID.(string)
 		if !ok || strings.TrimSpace(datasetID) == "" {
 			continue
 		}
-		if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}, permission.OperationUse); err != nil {
+		if err := checkChatDataset(ctx, datasetID, keyword); err != nil {
 			_, permissionErr := permissionresponse.Normalize(err)
 			return permissionErr
 		}
@@ -920,8 +924,16 @@ func (s *ChatService) updateChatREST(ctx context.Context, chatID string, req map
 	if !hasDatasetIDs {
 		value, hasDatasetIDs = req["kb_ids"]
 	}
+	prompt, _ := mapFromValue(req["prompt_config"])
+	mode, specified := prompt["retrieval_mode"]
+	if !specified && (patch || prompt == nil) {
+		mode = currentChat.PromptConfig["retrieval_mode"]
+	}
+	if !hasDatasetIDs && supportsUnparsedDatasets(currentChat.PromptConfig["retrieval_mode"]) && !supportsUnparsedDatasets(mode) {
+		value, hasDatasetIDs = currentChat.KBIDs, true
+	}
 	if hasDatasetIDs {
-		kbIDs, err := s.validateRESTDatasetIDs(ctx, value)
+		kbIDs, err := s.validateRESTDatasetIDs(ctx, value, supportsUnparsedDatasets(mode))
 		if err != nil {
 			return nil, err
 		}
@@ -1055,6 +1067,9 @@ func (s *ChatService) updateChatREST(ctx context.Context, chatID string, req map
 }
 
 func validatePromptConfigParameters(promptConfig map[string]interface{}) error {
+	if v, exists := promptConfig["retrieval_mode"]; exists && !supportsUnparsedDatasets(v) && v != "hybrid" {
+		return errors.New("retrieval_mode must be keyword, guide or hybrid")
+	}
 	for _, field := range []string{"empty_response", "prologue", "system"} {
 		if value, exists := promptConfig[field]; exists {
 			if _, ok := value.(string); !ok {
@@ -1153,7 +1168,7 @@ func validateRESTChatName(value interface{}, required bool) (string, bool, error
 	return name, true, nil
 }
 
-func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interface{}) (entity.JSONSlice, error) {
+func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interface{}, keyword bool) (entity.JSONSlice, error) {
 	if value == nil {
 		return entity.JSONSlice{}, nil
 	}
@@ -1169,7 +1184,7 @@ func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interfac
 			continue
 		}
 		datasetID := fmt.Sprint(item)
-		if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}, permission.OperationUse); err != nil {
+		if err := checkChatDataset(ctx, datasetID, keyword); err != nil {
 			_, permissionErr := permissionresponse.Normalize(err)
 			return nil, permissionErr
 		}
@@ -1177,11 +1192,14 @@ func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interfac
 		if err != nil || kb == nil {
 			return nil, fmt.Errorf("you don't own the dataset %s", datasetID)
 		}
+		kbIDs = append(kbIDs, datasetID)
+		if keyword {
+			continue
+		}
 		if kb.ChunkNum == 0 {
 			return nil, fmt.Errorf("the dataset %s doesn't own parsed file", datasetID)
 		}
 		kbs = append(kbs, kb)
-		kbIDs = append(kbIDs, datasetID)
 	}
 
 	embeddingModelIDs := make([]string, 0, len(kbs))

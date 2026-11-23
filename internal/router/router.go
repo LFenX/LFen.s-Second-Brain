@@ -660,6 +660,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				connectors.PATCH("/:connector_id", r.connectorHandler.UpdateConnector)
 				connectors.GET("/:connector_id/logs", r.connectorHandler.ListLogs)
 				connectors.DELETE("/:connector_id", r.connectorHandler.DeleteConnector)
+				connectors.POST("/:connector_id/import-wiki-space", r.connectorHandler.ImportWikiSpace)
 				connectors.POST("/:connector_id/rebuild", r.connectorHandler.RebuildConnector)
 				connectors.POST("/:connector_id/resume-failed-sync", r.connectorHandler.ResumeFailedSync)
 				connectors.POST("/:connector_id/test", r.connectorHandler.TestConnector)

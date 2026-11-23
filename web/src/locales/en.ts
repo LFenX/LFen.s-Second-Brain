@@ -2256,6 +2256,9 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       dataFlowRequired: 'Data flow is required',
     },
     knowledgeDetails: {
+      sourceOnly: 'Original only',
+      sourceOnlyDescription:
+        'The original Feishu table is stored without preview or parsing.',
       continueUpload: 'Continue upload',
       uploadPipelineDeletedTitle: 'Parsing pipeline unavailable',
       uploadPipelineDeletedContent:
@@ -2928,6 +2931,11 @@ This auto-tagging feature enhances retrieval by adding another layer of domain-s
       question: 'Question',
       questionTip: `If there are given questions, the embedding of the chunk will be based on them.`,
       chunkResult: 'Chunk result',
+      previewPage: 'Page {{page}} of {{total}}',
+      previewLoadFailed:
+        'Could not load the file preview. Refresh to try again.',
+      noDocumentChunks:
+        'This document has no chunks yet. Check its parsing status in the file list.',
       chunkResultTip: `View the chunked segments used for embedding and retrieval.`,
       representation: 'Representation',
       representationKinds: {
@@ -2943,6 +2951,9 @@ This auto-tagging feature enhances retrieval by adding another layer of domain-s
       delete: 'Delete',
     },
     chat: {
+      keywordSearchOnly: 'Keyword-only search',
+      keywordSearchHint:
+        'Search originals and indexed text locally by date or keywords. Returns matching entries without an embedding model.',
       dropFiles: 'Drop files here',
       dropFilesLimit: 'Up to 5 files, 5 MB each',
       chatSupport: 'Chat Support',
@@ -3685,8 +3696,16 @@ Example: Virtual Hosted Style`,
         'Sync pages and databases from Notion for knowledge retrieval.',
       google_driveDescription:
         'Connect your Google Drive via OAuth and sync specific folders or drives.',
+      feishuWikiTarget: 'Target private dataset',
+      feishuWikiImport: 'Import entire space',
+      feishuWikiQueued: 'Import queued. See the sync log below.',
+      feishuWikiMore: 'Load more datasets',
+      feishuWikiChoose: 'Select a dataset',
+      feishuWikiScope: 'Sync scope',
+      feishuWikiSpace: 'Entire space (documents, tables and files)',
+      feishuWikiSubtree: 'Attachments below a node',
       feishu_wikiDescription:
-        'Sync downloadable file nodes from a Feishu Wiki subtree.',
+        'Sync native documents, spreadsheets, bases and files from a Feishu Wiki space.',
       gmailDescription: 'Connect your Gmail via OAuth to sync emails.',
       webdavDescription: 'Connect to WebDAV servers to sync files.',
       webdavRemotePathTip:

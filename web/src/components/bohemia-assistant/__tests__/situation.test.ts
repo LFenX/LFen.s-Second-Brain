@@ -1,11 +1,6 @@
 import { IDataset } from '@/interfaces/database/dataset';
 import { IAddedModel } from '@/interfaces/database/llm';
-import {
-  buildSituation,
-  datasetEligibility,
-  modelsOfType,
-  sameEmbedding,
-} from '../situation';
+import { buildSituation, datasetEligibility, modelsOfType } from '../situation';
 
 jest.mock('@/services/bohemia-assistant-service', () => ({}));
 
@@ -34,25 +29,14 @@ const model = (patch: Partial<IAddedModel>): IAddedModel => ({
 
 describe('datasetEligibility', () => {
   it('says whether a dataset can join the guide', () => {
-    expect(datasetEligibility(dataset({}), [], Embedding)).toBe('ok');
-    expect(datasetEligibility(dataset({}), ['kb1'], Embedding)).toBe(
-      'connected',
-    );
-    expect(datasetEligibility(dataset({ chunk_count: 0 }), [], Embedding)).toBe(
-      'empty',
-    );
+    expect(datasetEligibility(dataset({}), ['kb1'])).toBe('connected');
+    expect(datasetEligibility(dataset({ chunk_count: 0 }), [])).toBe('ok');
     expect(
-      datasetEligibility(
-        dataset({ embedding_model: 'bge-m3@x@BAAI' }),
-        [],
-        Embedding,
-      ),
-    ).toBe('embedding');
-  });
-
-  it('compares embeddings by their base name', () => {
-    expect(sameEmbedding('Qwen3.7-text-embedding@a@b', Embedding)).toBe(true);
-    expect(sameEmbedding('', Embedding)).toBe(false);
+      datasetEligibility(dataset({ chunk_count: 0, document_count: 0 }), []),
+    ).toBe('empty');
+    expect(datasetEligibility(dataset({ embedding_model: 'other' }), [])).toBe(
+      'ok',
+    );
   });
 });
 
@@ -87,7 +71,6 @@ describe('buildSituation', () => {
         dataset({ id: 'kb2', name: '空库', chunk_count: 0, document_count: 0 }),
       ],
       guideDatasetId: 'guide',
-      guideEmbedding: Embedding,
       connected: ['guide', 'kb1'],
       defaults: [],
       models: [model({})],
@@ -102,7 +85,7 @@ describe('buildSituation', () => {
     );
     expect(text).toContain('星湖科技｜kb1｜2 个文件｜/dataset/kb1｜已连接');
     expect(text).toContain(
-      '空库｜kb2｜0 个文件｜/dataset/kb2｜不能连接：还没有解析出分块',
+      '空库｜kb2｜0 个文件｜/dataset/kb2｜不能连接：知识库中没有文件',
     );
     expect(text).not.toContain('波西米亚 · 平台使用说明｜');
     expect(text).toContain('知识库列表 /datasets');
@@ -117,7 +100,6 @@ describe('buildSituation', () => {
       page: '首页（/）',
       datasets: [],
       guideDatasetId: 'guide',
-      guideEmbedding: Embedding,
       connected: ['guide'],
       defaults: [
         {

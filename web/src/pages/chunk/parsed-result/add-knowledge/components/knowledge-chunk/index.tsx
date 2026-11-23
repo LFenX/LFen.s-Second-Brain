@@ -232,20 +232,36 @@ function Chunk() {
     [chunkList],
   );
 
+  const header = (
+    <PageHeader>
+      <Button
+        variant="outline"
+        onClick={navigateToDataFile(
+          getQueryString(QueryStringMap.id) as string,
+        )}
+      >
+        <LucideArrowBigLeft />
+        {t('common.back')}
+      </Button>
+    </PageHeader>
+  );
+
+  if (documentInfo?.id === documentId && documentInfo.source_only) {
+    return (
+      <main className="h-dvh flex flex-col">
+        {header}
+        <section className="mx-5 my-4">
+          <h1 className="text-xl font-semibold">{documentInfo.name}</h1>
+          <p className="mt-2 text-text-secondary">
+            {t('knowledgeDetails.sourceOnlyDescription')}
+          </p>
+        </section>
+      </main>
+    );
+  }
   return (
     <main className="h-dvh flex flex-col">
-      <PageHeader>
-        <Button
-          variant="outline"
-          onClick={navigateToDataFile(
-            getQueryString(QueryStringMap.id) as string,
-          )}
-        >
-          <LucideArrowBigLeft />
-          {t('common.back')}
-        </Button>
-      </PageHeader>
-
+      {header}
       <Card className="mx-5 mb-5 flex-1 h-0 p-0 bg-transparent shadow-none">
         <CardContent className="p-0 h-full flex flex-row divide-x-0.5 rtl:divide-x-reverse">
           <ResizablePanelGroup direction="horizontal" className="flex-1">
@@ -260,17 +276,19 @@ function Chunk() {
               minSize={20}
             >
               <article className="h-full flex flex-col">
-                <DocumentViewSwitch
-                  documentInfo={documentInfo}
-                  fileType={fileType}
-                  highlights={highlights}
-                  setWidthAndHeight={setWidthAndHeight}
-                  url={fileUrl}
-                  positions={positions}
-                  onChunkIdsChange={handleChunkIdsChange}
-                  onClaimsPanelChange={handleClaimsPanelChange}
-                  onEvidencePanelChange={handleEvidencePanelChange}
-                />
+                {documentInfo?.id === documentId && documentInfo?.id && (
+                  <DocumentViewSwitch
+                    documentInfo={documentInfo}
+                    fileType={fileType}
+                    highlights={highlights}
+                    setWidthAndHeight={setWidthAndHeight}
+                    url={fileUrl}
+                    positions={positions}
+                    onChunkIdsChange={handleChunkIdsChange}
+                    onClaimsPanelChange={handleClaimsPanelChange}
+                    onEvidencePanelChange={handleEvidencePanelChange}
+                  />
+                )}
               </article>
             </ResizablePanel>
 
@@ -356,6 +374,20 @@ function Chunk() {
                       />
                     </div>
 
+                    {!loading &&
+                      documentInfo?.id === documentId &&
+                      documentInfo.chunk_num === 0 &&
+                      total === 0 &&
+                      !searchString &&
+                      available === undefined &&
+                      !filterChunkIds?.length && (
+                        <p
+                          role="status"
+                          className="py-4 text-sm text-text-secondary"
+                        >
+                          {t('chunk.noDocumentChunks')}
+                        </p>
+                      )}
                     <ChunkVirtualList
                       key={listKey}
                       items={chunkList}

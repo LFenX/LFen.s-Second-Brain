@@ -209,7 +209,7 @@ function Hello({ onAsk }: { onAsk: (text: string) => void }) {
       </span>
       <h2>嗨，我是{BohemiaName}</h2>
       <p>
-        问我这个平台怎么用：知识库、代码库、MCP、团队、聊天、记忆和模型。我也能带你去对应页面、帮你连接知识库、新建知识库或换默认模型，改设置前会先问你。
+        可以直接问已连接知识库里的资料。用「查资料：」指定本地检索，用「平台帮助：」询问操作。我也能带你去对应页面、帮你连接知识库、新建知识库或换默认模型，改设置前会先问你。
       </p>
       <div className={styles.starters} aria-label="可以这样问">
         {starters.map((item) => (
@@ -347,12 +347,8 @@ function PickRow({
   saving: boolean;
   onToggle: (dataset: IDataset) => void;
 }) {
-  const state = datasetEligibility(
-    dataset,
-    setup.datasetIds,
-    setup.guideEmbedding,
-  );
-  const disabled = saving || state === 'empty' || state === 'embedding';
+  const state = datasetEligibility(dataset, setup.datasetIds);
+  const disabled = saving || state === 'empty';
   const handleClick = useCallback(() => onToggle(dataset), [dataset, onToggle]);
   return (
     <button
@@ -407,12 +403,13 @@ function TurnView({
   const busy = useBohemiaStore((state) => state.busy);
   const refresh = useRefreshAfterAction();
   const { text, actions } = useMemo(() => {
+    if (turn.mode === 'keyword') return { text: turn.answer, actions: [] };
     const split = splitAnswer(turn.answer, NavigablePrefixes, live);
     return {
       text: split.text,
       actions: offeredActions(split.actions, setup.guideDatasetId),
     };
-  }, [turn.answer, live, setup.guideDatasetId]);
+  }, [turn.answer, turn.mode, live, setup.guideDatasetId]);
   const datasetName = useCallback(
     (id: string) =>
       id === setup.guideDatasetId
@@ -432,7 +429,7 @@ function TurnView({
           {
             chatId: setup.chatId,
             guideDatasetId: setup.guideDatasetId,
-            guideEmbedding: setup.guideEmbedding,
+
             connected: setup.datasetIds,
           },
           datasetPagePath,
@@ -468,7 +465,11 @@ function TurnView({
         {live && !text && (
           <div className={styles.trace}>
             <BrandMark size={14} thinking />
-            <span className={styles.shimmer}>在查使用说明、想怎么回答…</span>
+            <span className={styles.shimmer}>
+              {turn.mode === 'keyword'
+                ? '正在思考…'
+                : '在查使用说明、想怎么回答…'}
+            </span>
           </div>
         )}
         <Answer
@@ -757,7 +758,7 @@ export default function BohemiaPanel() {
     ? ready.datasetIds.filter((id) => id !== ready.guideDatasetId).length
     : 0;
   const subtitle = ready
-    ? `${BohemiaSubtitle} · 检索使用说明${extra ? ` + ${extra} 个知识库` : ''}`
+    ? `${BohemiaSubtitle}${extra ? ` · 已连接 ${extra} 个知识库` : ''}`
     : setup.state === 'needs-models'
       ? `${BohemiaSubtitle} · 还没有接上模型`
       : `${BohemiaSubtitle} · 正在准备`;

@@ -22,12 +22,14 @@ import { chatPromptKbIssues } from './validate-chat-prompt';
 // available in the settings form at the same time.
 export function buildChatSettingFormSchema(t: (key: string) => string) {
   const promptConfigSchema = z.object({
+    retrieval_mode: z.enum(['keyword', 'hybrid', 'guide']).optional(),
+    guide_dataset_id: z.string().optional(),
     quote: z.boolean(),
     keyword: z.boolean(),
     tts: z.boolean(),
     empty_response: z.string().optional(),
     prologue: z.string().optional(),
-    system: z.string().min(1, { message: t('systemMessage') }),
+    system: z.string(),
     refine_multiturn: z.boolean(),
     parameters: z
       .array(
@@ -109,6 +111,17 @@ export function buildChatSettingFormSchema(t: (key: string) => string) {
       ...MetadataFilterSchema,
     })
     .superRefine((value, ctx) => {
+      if (
+        ['keyword', 'guide'].includes(value.prompt_config.retrieval_mode ?? '')
+      )
+        return;
+      if (!value.prompt_config.system.length) {
+        ctx.addIssue({
+          code: ZodIssueCode.custom,
+          path: ['prompt_config', 'system'],
+          message: t('systemMessage'),
+        });
+      }
       for (const issue of chatPromptKbIssues(value, t)) {
         ctx.addIssue({
           code: ZodIssueCode.custom,

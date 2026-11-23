@@ -18,8 +18,11 @@ package document
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"gorm.io/gorm/clause"
 	"path/filepath"
 	"ragflow/internal/common"
 	"regexp"
@@ -53,6 +56,10 @@ func syncDocumentParseContext(ctx context.Context, taskContext service.SyncTaskC
 func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpsertInput) (service.DocumentUpsertResult, error) {
 	if input.DocumentID == "" {
 		return service.DocumentUpsertResult{}, fmt.Errorf("document id is empty")
+	}
+
+	if service.IsSourceOnlyDocument(input.SourceType, input.SourceDocument.Extension, input.SourceDocument.Metadata) {
+		input.AutoParse = false
 	}
 
 	// get base info
@@ -137,11 +144,39 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 	return result, updateErr
 }
 
+func (s *DocumentService) syncFolder(ctx context.Context, input service.DocumentUpsertInput) (string, error) {
+	kb := &input.TaskContext.Knowledgebase
+	root, err := s.ensureKBFolder(ctx, kb, input.TaskContext.Connector.TenantID)
+	if err != nil {
+		return "", err
+	}
+	parent := root.ID
+	if len(input.SourceDocument.Folders) == 0 {
+		return parent, nil
+	}
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, part := range input.SourceDocument.Folders {
+			digest := sha256.Sum256([]byte("wiki-folder\x00" + kb.ID + "\x00" + input.TaskContext.Connector.ID + "\x00" + part.ID))
+			name := []rune(part.Name)
+			if len(name) > 255 {
+				name = name[:255]
+			}
+			folder := entity.File{ID: hex.EncodeToString(digest[:16]), ParentID: parent, TenantID: root.TenantID, UserID: root.UserID, CreatedBy: root.CreatedBy, Type: "folder", Name: string(name), SourceType: string(entity.FileSourceKnowledgebase), KnowledgePrivateOwnerID: root.KnowledgePrivateOwnerID}
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"parent_id", "name"})}).Create(&folder).Error; err != nil {
+				return err
+			}
+			parent = folder.ID
+		}
+		return nil
+	})
+	return parent, err
+}
+
 // insertSyncDocument inserts a new synced document and file-manager link.
 func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, location, filetype, contentHash, tenantID string) (service.DocumentUpsertResult, error) {
 	// base info
 	kb := &input.TaskContext.Knowledgebase
-	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)
+	parentID, err := s.syncFolder(ctx, input)
 	if err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
@@ -165,7 +200,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 		return service.DocumentUpsertResult{}, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
 	}
 	// link 'file' 2 'file_system'
-	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+	if err = s.addFileFromKB(ctx, doc, parentID, kb.TenantID); err != nil {
 		return service.DocumentUpsertResult{}, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
 	}
 	// write metadata and do `auto_parse` (or not)
@@ -295,13 +330,17 @@ func (s *DocumentService) updateSyncDocumentFile(ctx context.Context, input serv
 		return err
 	}
 
-	// no updates
-	if len(mappings) == 0 || mappings[0].FileID == nil {
-		kbFolder, folderErr := s.ensureKBFolder(ctx, &input.TaskContext.Knowledgebase, input.TaskContext.Connector.TenantID)
-		if folderErr != nil {
-			return folderErr
+	missing := len(mappings) == 0 || mappings[0].FileID == nil
+	wholeSpace := input.TaskContext.Connector.Source == "feishu_wiki" && input.TaskContext.Connector.Config["sync_scope"] == "space"
+	var parentID string
+	if missing || wholeSpace {
+		parentID, err = s.syncFolder(ctx, input)
+		if err != nil {
+			return err
 		}
-		return s.addFileFromKB(ctx, doc, kbFolder.ID, input.TaskContext.Knowledgebase.TenantID)
+		if missing {
+			return s.addFileFromKB(ctx, doc, parentID, input.TaskContext.Knowledgebase.TenantID)
+		}
 	}
 
 	name := ""
@@ -314,12 +353,16 @@ func (s *DocumentService) updateSyncDocumentFile(ctx context.Context, input serv
 		location = *doc.Location
 	}
 
-	return s.fileDAO.UpdateByID(ctx, dao.DB, *mappings[0].FileID, map[string]interface{}{
+	updates := map[string]interface{}{
 		"name":     name,
 		"location": location,
 		"size":     doc.Size,
 		"type":     doc.Type,
-	})
+	}
+	if wholeSpace {
+		updates["parent_id"] = parentID
+	}
+	return s.fileDAO.UpdateByID(ctx, dao.DB, *mappings[0].FileID, updates)
 }
 
 // syncDocumentFilename returns a bounded filename for a synced source document.

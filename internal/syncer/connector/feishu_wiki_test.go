@@ -652,3 +652,72 @@ func TestFeishuWikiRegistryRegistration(t *testing.T) {
 		t.Fatalf("task connector type = %T", taskConnector)
 	}
 }
+
+func TestFeishuWholeSpaceNative(t *testing.T) {
+	server := newFeishuWikiTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var data any
+		switch r.URL.Path {
+		case "/open-apis/wiki/v2/spaces/space-1/nodes":
+			var items []map[string]any
+			if r.URL.Query().Get("parent_node_token") == "" {
+				items = []map[string]any{feishuListNode("a", "docx", "da", "Home", true, nil)}
+			} else {
+				items = []map[string]any{feishuListNode("b", "sheet", "sb", "Sheet", false, nil), feishuListNode("c", "bitable", "bc", "Base", false, nil)}
+			}
+			feishuWriteJSON(w, feishuListResponse(items, false, ""))
+			return
+		case "/open-apis/docx/v1/documents/da/raw_content":
+			data = map[string]any{"content": "hello"}
+		case "/open-apis/sheets/v3/spreadsheets/sb/sheets/query":
+			data = map[string]any{"sheets": []any{map[string]any{"sheet_id": "s", "title": "rows", "grid_properties": map[string]int{"row_count": 251, "column_count": 81}}}}
+		case "/open-apis/bitable/v1/apps/bc/tables":
+			data = map[string]any{"items": []any{map[string]string{"table_id": "t", "name": "records"}}}
+		case "/open-apis/bitable/v1/apps/bc/tables/t/fields":
+			data = map[string]any{"items": []any{map[string]string{"field_name": "status"}}}
+		case "/open-apis/bitable/v1/apps/bc/tables/t/records":
+			more := r.URL.Query().Get("page_token") == ""
+			data = map[string]any{"items": []any{map[string]any{"record_id": map[bool]string{true: "r1", false: "r2"}[more]}}, "has_more": more, "page_token": "next"}
+		default:
+			if !strings.Contains(r.URL.Path, "/values/s!") {
+				http.NotFound(w, r)
+				return
+			}
+			values := [][]string{}
+			if strings.HasSuffix(r.URL.Path, "CC251:CC251") {
+				values = [][]string{{"boundary"}}
+			}
+			data = map[string]any{"valueRange": map[string]any{"values": values}}
+		}
+		feishuWriteJSON(w, map[string]any{"code": 0, "data": data})
+	})
+	c := newFeishuWikiTestConnector(t, server.server, map[string]any{"sync_scope": "space"})
+	files, err := c.collectFiles(context.Background())
+	if err != nil || len(files) != 3 {
+		t.Fatalf("list %d %v", len(files), err)
+	}
+	for i, f := range files {
+		d, err := c.buildDocument(context.Background(), f, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i > 0 && (len(d.Folders) != 1 || d.Folders[0].ID != "a") {
+			t.Fatal("missing ancestor")
+		}
+		switch f.objType {
+		case "docx":
+			if string(d.Blob) != "hello" {
+				t.Fatal("text")
+			}
+		case "sheet":
+			var got []nativeTable
+			if err := json.Unmarshal(d.Blob, &got); err != nil || len(got) != 1 || len(got[0].Rows) != 251 || string(got[0].Rows[250][80]) != "\"boundary\"" {
+				t.Fatal("worksheet boundary")
+			}
+		case "bitable":
+			var got []nativeTable
+			if err := json.Unmarshal(d.Blob, &got); err != nil || len(got) != 1 || len(got[0].Records) != 2 || len(got[0].Fields) != 1 {
+				t.Fatal("record or field lost")
+			}
+		}
+	}
+}

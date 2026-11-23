@@ -79,6 +79,7 @@ describe('Feishu Wiki data source form', () => {
       source: 'feishu_wiki',
       config: {
         space_id: '',
+        sync_scope: 'space',
         root_node_token: '',
         include_extensions: [],
         include_keywords: [],

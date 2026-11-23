@@ -39,10 +39,24 @@ export const feishuWikiConstant = (t: TFunction) => [
     placeholder: '1234567890123456789',
   },
   {
+    label: t('setting.feishuWikiScope'),
+    name: 'config.sync_scope',
+    type: FormFieldType.Select,
+    options: [
+      { label: t('setting.feishuWikiSpace'), value: 'space' },
+      { label: t('setting.feishuWikiSubtree'), value: 'subtree' },
+    ],
+  },
+  {
     label: t('setting.dataSourceFieldRootNodeToken'),
     name: 'config.root_node_token',
     type: FormFieldType.Text,
-    required: true,
+    required: false,
+    shouldRender: (values: any) => values?.config?.sync_scope !== 'space',
+    customValidate: (value: string, values: any) =>
+      values?.config?.sync_scope === 'space' ||
+      !!value?.trim() ||
+      t('setting.dataSourceFieldRootNodeToken'),
     placeholder: 'wikcnExampleRootNodeToken',
   },
   {
@@ -96,6 +110,7 @@ export const feishuWikiDefaultValues = {
   source: 'feishu_wiki',
   config: {
     space_id: '',
+    sync_scope: 'space',
     root_node_token: '',
     include_extensions: [],
     include_keywords: [],

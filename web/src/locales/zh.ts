@@ -2039,6 +2039,8 @@ export default {
       dataFlowRequired: '数据流必填',
     },
     knowledgeDetails: {
+      sourceOnly: '仅保存原件',
+      sourceOnlyDescription: '已保存飞书表格原件，无需预览或解析。',
       continueUpload: '继续上传',
       uploadPipelineDeletedTitle: '解析 Pipeline 不可用',
       uploadPipelineDeletedContent:
@@ -2648,6 +2650,9 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       question: '问题',
       questionTip: `如果有给定的问题，则块的 Embedding 将基于它们。`,
       chunkResult: '切片结果',
+      previewPage: '第 {{page}} / {{total}} 页',
+      previewLoadFailed: '无法加载文件预览，请刷新重试。',
+      noDocumentChunks: '这份文档还没有切片。可返回文件列表查看解析状态。',
       chunkResultTip: `查看用于 Embedding 和召回的切片段落。`,
       representation: '表征',
       representationKinds: {
@@ -2663,6 +2668,9 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       delete: '删除',
     },
     chat: {
+      keywordSearchOnly: '仅关键词检索',
+      keywordSearchHint:
+        '本地按日期或关键词查原件和已索引文本，直接返回命中条目，无需向量模型。',
       dropFiles: '把文件拖到这里',
       dropFilesLimit: '最多 5 个文件，每个不超过 5MB',
       chatSupport: '聊天支持',
@@ -3110,7 +3118,16 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
         '连接你的 Oracle Cloud Object Storage 存储桶以导入和同步文件。',
       google_driveDescription:
         '通过 OAuth 连接 Google Drive，并同步指定的文件夹或云端硬盘。',
-      feishu_wikiDescription: '同步飞书知识库指定范围内的可下载文件节点。',
+      feishuWikiTarget: '目标私有知识库',
+      feishuWikiImport: '导入整个空间',
+      feishuWikiQueued: '已提交导入，进度见下方同步日志',
+      feishuWikiMore: '加载更多知识库',
+      feishuWikiChoose: '选择知识库',
+      feishuWikiScope: '同步范围',
+      feishuWikiSpace: '整个空间（文档、表格和附件）',
+      feishuWikiSubtree: '指定节点下的附件',
+      feishu_wikiDescription:
+        '从飞书知识空间同步在线文档、电子表格、多维表格和附件。',
       gmailDescription: '通过 OAuth 连接 Gmail，用于同步邮件。',
       google_driveTokenTip:
         '请上传由 OAuth helper 或 Google Cloud Console 导出的 OAuth token JSON。也支持上传 “installed” 或 “web” 类型的 client_secret JSON。若为首次同步，将自动弹出浏览器完成 OAuth 授权流程；如果该 JSON 已包含 refresh token，将会被自动复用。',

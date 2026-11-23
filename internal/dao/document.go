@@ -36,6 +36,40 @@ func NewDocumentDAO() *DocumentDAO {
 	return &DocumentDAO{}
 }
 
+// GetDocumentStorageAddress resolves the backing object for a dataset document.
+func GetDocumentStorageAddress(ctx context.Context, db *gorm.DB, doc *entity.Document) (string, string, error) {
+	if doc == nil {
+		return "", "", fmt.Errorf("document is nil")
+	}
+
+	file2DocumentDAO := NewFile2DocumentDAO()
+	fileDAO := NewFileDAO()
+
+	mappings, err := file2DocumentDAO.GetByDocumentID(ctx, db, doc.ID)
+	if err != nil {
+		return "", "", err
+	}
+
+	if len(mappings) > 0 && mappings[0].FileID != nil {
+		file, err := fileDAO.GetByID(ctx, db, *mappings[0].FileID)
+		if err != nil {
+			return "", "", err
+		}
+
+		if file.SourceType == "" || entity.FileSource(file.SourceType) == entity.FileSourceLocal {
+			if file.Location == nil || *file.Location == "" {
+				return "", "", fmt.Errorf("file location is empty")
+			}
+			return file.ParentID, *file.Location, nil
+		}
+	}
+
+	if doc.Location == nil || *doc.Location == "" {
+		return "", "", fmt.Errorf("document location is empty")
+	}
+	return doc.KbID, *doc.Location, nil
+}
+
 // Create document
 func (dao *DocumentDAO) Create(ctx context.Context, db *gorm.DB, document *entity.Document) error {
 	return db.WithContext(ctx).Create(document).Error

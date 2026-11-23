@@ -28,8 +28,15 @@ import (
 // restarts the current task window instead of silently guessing a new offset.
 var ErrSyncResumeInvalid = errors.New("sync resume checkpoint is no longer valid")
 
+// SourceFolder identifies one ancestor in a source document's directory path.
+type SourceFolder struct {
+	ID   string
+	Name string
+}
+
 // SourceDocument is the normalized document emitted by datasource connectors.
 type SourceDocument struct {
+	Folders            []SourceFolder
 	SourceID           string
 	SemanticIdentifier string
 	Extension          string

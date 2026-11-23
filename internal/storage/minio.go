@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"net/http"
 	"ragflow/internal/common"
 	"ragflow/internal/server/config"
@@ -162,6 +163,12 @@ func (m *MinioStorage) Put(ctx context.Context, bucket, fnm string, binary []byt
 
 		return nil
 	})
+}
+
+// OpenObject streams an ordinary object without buffering it in memory.
+func (m *MinioStorage) OpenObject(ctx context.Context, bucket, key string) (io.ReadCloser, error) {
+	bucket, key = m.resolveBucketAndPath(bucket, key)
+	return m.client.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
 }
 
 // Get retrieves an object from MinIO

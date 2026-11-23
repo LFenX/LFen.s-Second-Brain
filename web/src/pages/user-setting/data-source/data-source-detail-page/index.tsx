@@ -20,6 +20,7 @@ import {
   FormFieldConfig,
   FormFieldType,
 } from '@/components/dynamic-form';
+import WikiSpaceImport from './wiki-space-import';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -156,7 +157,9 @@ const SourceDetailPage = () => {
         detail.source as keyof typeof DataSourceFormDefaultValues
       ] as FieldValues,
       getCommonExtraDefaultValues(),
-      detail as FieldValues,
+      detail.source === 'feishu_wiki'
+        ? { ...detail, config: { sync_scope: 'subtree', ...detail.config } }
+        : (detail as FieldValues),
     );
   }, [detail]);
 
@@ -278,6 +281,10 @@ const SourceDetailPage = () => {
               {primaryActionLabel}
             </Button>
           </div>
+          {detail?.source === 'feishu_wiki' &&
+            detail.config?.sync_scope === 'space' && (
+              <WikiSpaceImport connectorId={connectorId} />
+            )}
           <section className="flex flex-col gap-2">
             <div className="text-2xl text-text-primary mb-2">
               {t('setting.log')}

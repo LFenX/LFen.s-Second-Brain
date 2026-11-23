@@ -28,7 +28,7 @@ export function BohemiaAssistantButton({ compact }: { compact?: boolean }) {
       )}
       aria-pressed={open}
       onClick={handleClick}
-      title={`${BohemiaName}：问这个平台怎么用（Ctrl J）`}
+      title={`打开${BohemiaName}（Ctrl J）`}
       aria-label={BohemiaName}
       data-testid="bohemia-entry"
     >

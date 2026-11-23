@@ -104,11 +104,17 @@ export function useDatasetTableColumns({
             <Tooltip>
               <TooltipTrigger asChild>
                 <div
-                  className="flex items-center gap-2 cursor-pointer"
-                  onClick={navigateToChunkParsedResult(
-                    row.original.id,
-                    row.original.dataset_id,
-                  )}
+                  className={cn('flex items-center gap-2', {
+                    'cursor-pointer': !row.original.source_only,
+                  })}
+                  onClick={
+                    row.original.source_only
+                      ? undefined
+                      : navigateToChunkParsedResult(
+                          row.original.id,
+                          row.original.dataset_id,
+                        )
+                  }
                 >
                   <FileIcon name={name}></FileIcon>
                   <span className={cn('truncate')}>{name}</span>
@@ -226,6 +232,7 @@ export function useDatasetTableColumns({
         accessorKey: 'run',
         header: t('Parse'),
         cell: ({ row }) => {
+          if (row.original.source_only) return t('sourceOnly');
           return (
             <ParseDropdownButton
               record={row.original}
@@ -238,6 +245,7 @@ export function useDatasetTableColumns({
         id: 'run-status',
         header: '',
         cell: ({ row }) => {
+          if (row.original.source_only) return null;
           return (
             <ParsingStatusCell
               record={row.original}

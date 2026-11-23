@@ -1125,7 +1125,12 @@ export const useStaleDatasetIds = (
     return new Set(persistedIds.filter((id) => !usableIds.has(id)));
   }, [datasets, loading, persistedIds]);
 
-  return { staleDatasetIds, settled: !loading };
+  const missingDatasetIds = useMemo(() => {
+    const found = new Set((datasets ?? []).map((d) => d.id));
+    return new Set(loading ? [] : persistedIds.filter((id) => !found.has(id)));
+  }, [datasets, loading, persistedIds]);
+
+  return { staleDatasetIds, missingDatasetIds, settled: !loading };
 };
 
 //#region tags

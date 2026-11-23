@@ -3064,6 +3064,42 @@ func TestGetDocumentPreview_AccessControl(t *testing.T) {
 	}
 }
 
+func TestGetDocumentPreview_SourceOnlySkipsPreviewAndParsing(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	store := useFakeStorage(t)
+	insertTestKB(t, "kb-only", "tenant-1", 1, 0, 0)
+	const body = "[{\"records\":[{\"count\":42}]}]"
+	insertTestPreviewDoc(t, db, store, "table", "kb-only", body)
+	if err := db.Model(&entity.Document{}).Where("id = ?", "table").Updates(map[string]any{"source_type": "feishu_wiki/conn", "suffix": "json"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := testDocumentService(t)
+	ctx := documentTestContext(t.Context())
+	if p, err := svc.GetDocumentPreview(ctx, "table"); p != nil || !errors.Is(err, service.ErrSourceOnlyDocument) {
+		t.Fatalf("preview: data returned=%t err=%v", p != nil, err)
+	}
+	doc, err := svc.documentDAO.GetByID(ctx, db, "table")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, err := svc.kbDAO.GetByID(ctx, db, "kb-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StartParseDocuments(ctx, doc, kb, StartParseOptions{RerunWithDelete: true, ApplyKB: true}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := dao.NewIngestionTaskDAO().GetByDocumentID(ctx, db, doc.ID)
+	if task != nil || err != nil {
+		t.Fatalf("unexpected task=%v err=%v", task, err)
+	}
+	download, err := svc.DownloadDocument(ctx, kb.ID, doc.ID)
+	if err != nil || string(download.Data) != body {
+		t.Fatalf("download does not match the original: err=%v", err)
+	}
+}
+
 func TestGetDocumentPreview_EmptyObject(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)

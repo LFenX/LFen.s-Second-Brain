@@ -219,15 +219,6 @@ func (s *IngestionTaskService) CreateForDocuments(ctx context.Context, datasetID
 
 	responses := make([]*ParseDocumentResponse, 0, len(uniqueDocIDs))
 	for _, docID := range uniqueDocIDs {
-		// Validate dataset membership before creating or reusing a task.
-		_, err := s.documentDAO.GetByDocumentIDAndDatasetID(ctx, dao.DB, docID, datasetID)
-		if err != nil {
-			responses = append(responses, &ParseDocumentResponse{
-				DocumentID: docID,
-				Result:     err.Error(),
-			})
-			continue
-		}
 		task := &entity.IngestionTask{
 			DocumentID: docID,
 			UserID:     userID,
@@ -235,7 +226,7 @@ func (s *IngestionTaskService) CreateForDocuments(ctx context.Context, datasetID
 			Schema:     nil,
 			Status:     common.CREATED,
 		}
-		task, err = s.createAndEnqueueWithKBCache(ctx, task, kbCache)
+		task, err := s.createAndEnqueueWithKBCache(ctx, task, kbCache)
 		if err != nil {
 			responses = append(responses, &ParseDocumentResponse{
 				DocumentID: docID,
@@ -791,6 +782,17 @@ func (s *IngestionTaskService) CreateAndEnqueue(ctx context.Context, task *entit
 func (s *IngestionTaskService) createAndEnqueueWithKBCache(ctx context.Context, task *entity.IngestionTask, kbCache map[string]*entity.Knowledgebase) (*entity.IngestionTask, error) {
 	if err := permission.CheckKnowledgeIngestion(ctx, dao.DB, []string{task.DatasetID}); err != nil {
 		return nil, err
+	}
+	doc, err := s.documentDAO.GetByDocumentIDAndDatasetID(ctx, dao.DB, task.DocumentID, task.DatasetID)
+	if err != nil {
+		return nil, err
+	}
+	sourceOnly, err := NewMetadataService().DocumentSourceOnly(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	if sourceOnly {
+		return nil, ErrSourceOnlyDocument
 	}
 	existing, err := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, task.DocumentID)
 	if err != nil {

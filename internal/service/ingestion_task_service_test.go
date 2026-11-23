@@ -72,6 +72,50 @@ func (p *recordingTaskPublisher) PublishTaskMessage(subject string, msg common.T
 	return p.err
 }
 
+func TestFeishuSourceOnlyDocument(t *testing.T) {
+	for _, tc := range []struct {
+		source, suffix string
+		kind           any
+		want           bool
+	}{
+		{"feishu_wiki/conn", "json", "bitable", true},
+		{"feishu_wiki/conn", ".JSON", []any{"sheet"}, true},
+		{"feishu_wiki/conn", "json", nil, true},
+		{"feishu_wiki/conn", "json", "file", false},
+		{"feishu_wiki/conn", "json", []any{"file"}, false},
+		{"feishu_wiki/conn", "txt", "docx", false},
+		{"local", "json", "bitable", false},
+	} {
+		got := IsSourceOnlyDocument(tc.source, tc.suffix, map[string]any{"wiki_object_type": tc.kind})
+		if got != tc.want {
+			t.Errorf("source %q suffix %q kind %v: got %v", tc.source, tc.suffix, tc.kind, got)
+		}
+	}
+}
+
+func TestIngestionTaskServiceSkipsSourceOnlyDocumentInMixedBatch(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
+	insertTestDoc(t, "structured", "kb-1", 0, 0)
+	insertTestDoc(t, "text", "kb-1", 0, 0)
+	if err := db.Model(&entity.Document{}).Where("id = ?", "structured").Updates(map[string]any{"source_type": "feishu_wiki/conn", "suffix": "json"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	publisher := &recordingTaskPublisher{}
+	svc := NewIngestionTaskService()
+	svc.taskPublisher = publisher
+	ctx := permission.WithIdentity(t.Context(), "user-1", "")
+	res, err := svc.CreateForDocuments(ctx, "kb-1", []string{"structured", "text"})
+	if err != nil || len(res) != 2 || res[0].Result != ErrSourceOnlyDocument.Error() || len(publisher.messages) != 1 {
+		t.Fatalf("mixed batch: responses=%v messages=%d err=%v", res, len(publisher.messages), err)
+	}
+	task, err := dao.NewIngestionTaskDAO().GetByDocumentID(ctx, db, "structured")
+	if err != nil || task != nil {
+		t.Fatalf("source-only task=%v err=%v", task, err)
+	}
+}
+
 func TestIngestionTaskServiceCreateForDocumentsPublishesTaskMessages(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)

@@ -58,11 +58,24 @@ export function useBulkOperateDataset({
     async (run: number) => {
       const nonVirtualKeys = selectedRowKeys.filter(
         (x) =>
-          !documents.some((y) => x === y.id && y.type === DocumentType.Virtual),
+          !documents.some(
+            (y) =>
+              x === y.id &&
+              (y.type === DocumentType.Virtual || (run === 1 && y.source_only)),
+          ),
       );
 
       if (nonVirtualKeys.length === 0) {
-        toast.error(t('Please select a non-empty file list'));
+        if (
+          run === 1 &&
+          documents.some(
+            (doc) => doc.source_only && selectedRowKeys.includes(doc.id),
+          )
+        ) {
+          toast.info(t('knowledgeDetails.sourceOnlyDescription'));
+        } else {
+          toast.error(t('Please select a non-empty file list'));
+        }
         return;
       }
 

@@ -301,6 +301,8 @@ func (h *DocumentHandler) GetDocumentPreview(c *gin.Context) {
 		switch {
 		case errors.Is(err, document.ErrPreviewDocumentNotFound):
 			common.RespondError(c, common.CodeDataError, "document not found")
+		case errors.Is(err, service.ErrSourceOnlyDocument):
+			common.RespondError(c, common.CodeDataError, "This document is stored as an original without preview.")
 		case errors.Is(err, document.ErrPreviewFileEmpty):
 			common.RespondError(c, common.CodeDataError, "This file is empty.")
 		default:
@@ -1273,6 +1275,7 @@ func mapDocumentListItem(doc *entity.DocumentListItem, metaFields map[string]int
 		"process_begin_at":       formatTimePtr(doc.ProcessBeginAt),
 		"process_duration":       processDuration,
 		"suffix":                 doc.Suffix,
+		"source_only":            service.IsSourceOnlyDocument(doc.SourceType, doc.Suffix, metaFields),
 		"ingestion_status":       ingestionStatus,
 		"status":                 stringValue(doc.Status),
 		"parser_id":              doc.ParserID,

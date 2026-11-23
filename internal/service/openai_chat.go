@@ -248,7 +248,7 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 		return
 	}
 	dialog := dialogResp.Chat
-	if err := validateChatDatasetAccess(ctx, dialog.KBIDs); err != nil {
+	if err := validateChatDatasetAccess(ctx, dialog.KBIDs, false); err != nil {
 		code, permissionErr := permissionresponse.NormalizeHidden(err)
 		common.RespondError(c, code, permissionErr.Error())
 		return

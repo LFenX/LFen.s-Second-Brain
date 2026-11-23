@@ -127,6 +127,7 @@ export interface IKnowledgeFileParserConfig {
 }
 
 export interface IKnowledgeFile {
+  source_only?: boolean;
   chunk_num: number;
   create_date: string;
   create_time: number;

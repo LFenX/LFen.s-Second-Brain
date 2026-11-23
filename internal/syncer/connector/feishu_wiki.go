@@ -70,12 +70,12 @@ var (
 // reconcile deletions; prune tasks then complete without deleting anything.
 var ErrFeishuWikiPruneUnsupported = fmt.Errorf("feishu wiki connector does not support prune: %w", ErrPruneUnsupported)
 
-// FeishuWikiConnector reads downloadable attachment files from one Feishu Wiki
-// subtree using an application's tenant credentials.
+// FeishuWikiConnector reads a Wiki subtree's attachments or an entire Wiki space.
 type FeishuWikiConnector struct {
 	appID             string
 	appSecret         string
 	spaceID           string
+	wholeSpace        bool
 	rootNodeToken     string
 	includeExtensions map[string]struct{}
 	includeKeywords   map[string]struct{}
@@ -115,6 +115,14 @@ func NewFeishuWikiConnector(config map[string]any) (*FeishuWikiConnector, error)
 		baseURL:           feishuOpenBaseURL,
 		httpClient:        &http.Client{Timeout: feishuRequestTimeout},
 	}
+	switch stringConfig(config["sync_scope"]) {
+	case "space":
+		connector.wholeSpace = true
+		connector.rootNodeToken = ""
+	case "", "subtree":
+	default:
+		return nil, &ConnectorValidationError{Message: "Unknown Feishu Wiki sync scope"}
+	}
 	if err := connector.validateConfig(); err != nil {
 		return nil, err
 	}
@@ -129,7 +137,7 @@ func (c *FeishuWikiConnector) validateConfig() error {
 	if c.spaceID == "" {
 		return &ConnectorValidationError{Message: "Feishu Wiki space ID is required"}
 	}
-	if c.rootNodeToken == "" {
+	if !c.wholeSpace && c.rootNodeToken == "" {
 		return &ConnectorValidationError{Message: "Feishu Wiki root node token is required"}
 	}
 	if c.batchSize < 1 || c.batchSize > maxFeishuBatchSize {
@@ -201,7 +209,7 @@ func (c *FeishuWikiConnector) OpenSync(ctx context.Context, request SyncRequest)
 				continue
 			}
 		}
-		if !c.matchesFilters(file.title) {
+		if !c.matchesFilters(file.filename()) {
 			continue
 		}
 		accepted = append(accepted, file)
@@ -229,6 +237,7 @@ func (c *FeishuWikiConnector) OpenPrune(ctx context.Context, request PruneReques
 
 // feishuWikiFile is the metadata for one downloadable Wiki file node.
 type feishuWikiFile struct {
+	folders         []SourceFolder
 	nodeToken       string
 	objToken        string
 	title           string
@@ -309,7 +318,13 @@ func feishuWikiCheckpoint(spaceID string, file feishuWikiFile) *SyncCheckpoint {
 
 // buildDocument downloads one file and maps it to a SourceDocument.
 func (c *FeishuWikiConnector) buildDocument(ctx context.Context, file feishuWikiFile, fallbackUpdatedAt time.Time) (SourceDocument, error) {
-	blob, err := c.downloadFile(ctx, file.objToken)
+	var blob []byte
+	var err error
+	if file.objType == "file" {
+		blob, err = c.downloadFile(ctx, file.objToken)
+	} else {
+		blob, err = c.readNative(ctx, file)
+	}
 	if err != nil {
 		return SourceDocument{}, err
 	}
@@ -323,16 +338,32 @@ func (c *FeishuWikiConnector) buildDocument(ctx context.Context, file feishuWiki
 	}
 	sha := sha256.Sum256(blob)
 	shaHex := hex.EncodeToString(sha[:])
+	fingerprint := shaHex[:32]
+	var titles []string
+	for _, folder := range file.folders {
+		titles = append(titles, folder.Name)
+	}
+	if c.wholeSpace {
+		identity, err := json.Marshal([]any{shaHex, file.title, file.folders})
+		if err != nil {
+			return SourceDocument{}, err
+		}
+		digest := sha256.Sum256(identity)
+		fingerprint = hex.EncodeToString(digest[:16])
+	}
 	return SourceDocument{
+		Folders:            file.folders,
 		SourceID:           file.sourceID(c.spaceID),
-		SemanticIdentifier: firstNonEmpty(file.title, file.nodeToken),
-		Extension:          strings.ToLower(path.Ext(file.title)),
+		SemanticIdentifier: file.filename(),
+		Extension:          strings.ToLower(path.Ext(file.filename())),
 		Blob:               blob,
 		UpdatedAt:          updatedAt,
 		SizeBytes:          int64(len(blob)),
-		Fingerprint:        shaHex[:32],
+		Fingerprint:        fingerprint,
 		Metadata: map[string]any{
 			"source":                 "feishu_wiki",
+			"wiki_directory":         strings.Join(titles, " / "),
+			"wiki_title":             file.title,
 			"wiki_space_id":          c.spaceID,
 			"wiki_node_token":        file.nodeToken,
 			"wiki_object_token":      file.objToken,
@@ -389,13 +420,19 @@ func feishuWithinWindow(updatedAt *time.Time, start, end *time.Time) bool {
 // file nodes (filters are applied later so the window can be applied at open).
 func (c *FeishuWikiConnector) collectFiles(ctx context.Context) ([]feishuWikiFile, error) {
 	var files []feishuWikiFile
-	stack := []string{c.rootNodeToken}
+	type branch struct {
+		token   string
+		folders []SourceFolder
+	}
+	stack := []branch{{token: c.rootNodeToken}}
+	visited := map[string]bool{c.rootNodeToken: true}
 	for len(stack) > 0 {
 		parent := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		pageToken := ""
+		seenPages := map[string]bool{}
 		for {
-			items, hasMore, next, err := c.listChildPage(ctx, parent, pageToken)
+			items, hasMore, next, err := c.listChildPage(ctx, parent.token, pageToken)
 			if err != nil {
 				return nil, err
 			}
@@ -405,28 +442,41 @@ func (c *FeishuWikiConnector) collectFiles(ctx context.Context) ([]feishuWikiFil
 				objToken := feishuString(node["obj_token"])
 				title := feishuString(node["title"])
 				hasChild, _ := node["has_child"].(bool)
-				if objType == "file" {
+				if nodeToken == "" || objToken == "" {
+					return nil, fmt.Errorf("Feishu Wiki node has incomplete identity")
+				}
+				if visited[nodeToken] {
+					continue
+				}
+				visited[nodeToken] = true
+				if objType == "file" || (c.wholeSpace && (objType == "docx" || objType == "bitable" || objType == "sheet")) {
 					updatedAt, hasUpdatedAt := feishuParseTimestamp(node["obj_edit_time"])
 					files = append(files, feishuWikiFile{
 						nodeToken:       nodeToken,
 						objToken:        objToken,
 						title:           title,
 						objType:         objType,
-						parentNodeToken: feishuString(node["parent_node_token"]),
+						parentNodeToken: firstNonEmpty(feishuString(node["parent_node_token"]), parent.token),
+						folders:         parent.folders,
 						updatedAt:       updatedAt,
 						hasUpdatedAt:    hasUpdatedAt,
 					})
 				}
 				if hasChild && nodeToken != "" {
-					stack = append(stack, nodeToken)
+					folders := parent.folders
+					if c.wholeSpace {
+						folders = append(append([]SourceFolder(nil), folders...), SourceFolder{ID: nodeToken, Name: firstNonEmpty(title, nodeToken)})
+					}
+					stack = append(stack, branch{nodeToken, folders})
 				}
 			}
 			if !hasMore {
 				break
 			}
-			if next == "" {
+			if next == "" || seenPages[next] {
 				return nil, &ConnectorValidationError{Message: "Feishu Wiki pagination indicated more data without a page token"}
 			}
+			seenPages[next] = true
 			pageToken = next
 		}
 	}

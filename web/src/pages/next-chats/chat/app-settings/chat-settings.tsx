@@ -46,6 +46,7 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
   const { formSchema, datasetsFetched } = useStaleDatasetFormSchema(
     chatSettingSchema,
     data?.dataset_ids,
+    { allowKeywordMode: true },
   );
   const { updateChat, loading } = useUpdateChat();
   const findLlmByUuid = useFindLlmByUuid();

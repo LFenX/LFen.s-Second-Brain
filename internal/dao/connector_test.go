@@ -51,6 +51,39 @@ func setupConnectorTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestImportWikiSpaceQueuesOneFullScanAlongsideIncremental(t *testing.T) {
+	db := setupConnectorTestDB(t)
+	if err := db.AutoMigrate(&entity.SyncLogs{}, &entity.Knowledgebase{}); err != nil {
+		t.Fatal(err)
+	}
+	kb := entity.Knowledgebase{ID: "kb", Name: "Wiki", TenantID: "tenant", CreatedBy: "owner", Permission: "me"}
+	c := entity.Connector{ID: "source", Name: "Wiki", Source: "feishu_wiki", UserID: "owner", TenantID: "tenant", Config: entity.JSONMap{"sync_scope": "space"}}
+	incremental := "0"
+	scheduled := entity.SyncLogs{ID: "incremental", ConnectorID: c.ID, KbID: kb.ID, TaskType: TaskTypeSync, Status: SyncStatusSchedule, FromBeginning: &incremental}
+	for _, row := range []any{&kb, &c, &scheduled} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := NewConnectorDAO()
+	ctx := context.Background()
+	if _, err := service.ImportWikiSpace(ctx, db, "other", c.ID, kb.ID); err == nil {
+		t.Fatal("accepted a different owner")
+	}
+	first, err := service.ImportWikiSpace(ctx, db, "owner", c.ID, kb.ID)
+	if err != nil || first == "" || first == scheduled.ID {
+		t.Fatalf("expected a dedicated full scan, got %q, %v", first, err)
+	}
+	second, err := service.ImportWikiSpace(ctx, db, "owner", c.ID, kb.ID)
+	if err != nil || second != first {
+		t.Fatalf("duplicate request returned %q, %v", second, err)
+	}
+	var links []entity.Connector2Kb
+	if err := db.Find(&links).Error; err != nil || len(links) != 1 || links[0].AutoParse != "0" {
+		t.Fatalf("expected one import-only link, got %v, %v", links, err)
+	}
+}
+
 // TestListByDatasetIDTxCollapsesDuplicateLinks covers duplicate connector2kb rows
 // for the same (connector, dataset) pair, which the unique-index-free schema allows.
 func TestListByDatasetIDTxCollapsesDuplicateLinks(t *testing.T) {

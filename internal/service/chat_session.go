@@ -1237,14 +1237,15 @@ func (s *ChatSessionService) ChatCompletions(
 	if genConfig == nil {
 		genConfig = map[string]interface{}{}
 	}
-	if llmID != "" {
+	keywordMode := usesKeywordRetrieval(dialog, kwargs)
+	if llmID != "" && !keywordMode {
 		hasKey, err := s.checkTenantLLMAPIKey(ctx, dialog.TenantID, llmID)
 		if err != nil || !hasKey {
 			return fail(common.NewCodedError(common.CodeDataError, fmt.Sprintf("Cannot use specified model %s.", llmID)))
 		}
 		dialog.LLMID = llmID
 		dialog.LLMSetting = genConfig
-	} else if dialog.LLMID == "" {
+	} else if dialog.LLMID == "" && !keywordMode {
 		modelInfo, err := NewModelFactory().ResolveDefaultInfo(permission.WithTenantID(ctx, dialog.TenantID), entity.ModelTypeChat)
 		if err != nil {
 			return fail(errors.New("no default chat model for tenant"))

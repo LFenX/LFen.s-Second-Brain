@@ -152,7 +152,9 @@ export const useConnectorHandlers = (
       if (data) {
         const connectors = data.map((connector) => ({
           ...connector,
-          auto_parse: (connector as IConnector).auto_parse === '0' ? '0' : '1',
+          auto_parse:
+            (connector as IConnector).auto_parse ??
+            (connector.source === 'feishu_wiki' ? '0' : '1'),
           icon:
             dataSourceInfo[connector.source as keyof typeof dataSourceInfo]
               ?.icon || '',

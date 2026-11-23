@@ -583,3 +583,46 @@ func (dao *ConnectorDAO) listLogs(ctx context.Context, db *gorm.DB, taskIDs []st
 
 	return logs, total, nil
 }
+
+// ImportWikiSpace links a saved whole-space source and queues a full, non-destructive scan.
+func (dao *ConnectorDAO) ImportWikiSpace(ctx context.Context, db *gorm.DB, userID, connectorID, kbID string) (string, error) {
+	var task string
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var kb entity.Knowledgebase
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND created_by = ? AND permission = ? AND status = ?", kbID, userID, "me", string(entity.StatusValid)).Take(&kb).Error; err != nil {
+			return err
+		}
+		var c entity.Connector
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ? AND tenant_id = ? AND source = ?", connectorID, userID, kb.TenantID, "feishu_wiki").Take(&c).Error; err != nil {
+			return err
+		}
+		if c.Config["sync_scope"] != "space" {
+			return errors.New("save the entire-space scope before importing")
+		}
+		var m entity.Connector2Kb
+		err := tx.Where("connector_id = ? AND kb_id = ?", connectorID, kbID).Take(&m).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			m = entity.Connector2Kb{ID: common.GenerateToken(), ConnectorID: connectorID, KbID: kbID, AutoParse: "0"}
+			if err = tx.Create(&m).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		var active entity.SyncLogs
+		err = tx.Where("connector_id = ? AND kb_id = ? AND task_type = ? AND from_beginning = ? AND status IN ?", connectorID, kbID, connectorTaskTypeSync, "1", []string{SyncStatusRunning, SyncStatusSchedule}).Order("create_time DESC").Take(&active).Error
+		if err == nil {
+			task = active.ID
+			return nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		task, err = createRebuildSyncLog(ctx, tx, connectorID, kbID, connectorTaskTypeSync, true)
+		if err != nil {
+			return err
+		}
+		return tx.Model(&c).Update("status", string(entity.TaskStatusSchedule)).Error
+	})
+	return task, err
+}
